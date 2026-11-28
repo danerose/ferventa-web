@@ -13,6 +13,9 @@ export interface IMaintenanceRepository {
   deleteMaintenanceOrder(id: string): Promise<void>;
   updateMaintenanceStatus(id: string, status: string, notes?: string): Promise<MaintenanceOrder>;
   addDiagnosticNote(id: string, note: string): Promise<MaintenanceOrder>;
+  addItemUsed(id: string, productId: string, quantity: number): Promise<MaintenanceOrder>;
+  updateItemUsedQuantity(id: string, productId: string, quantity: number): Promise<MaintenanceOrder>;
+  removeItemUsed(id: string, productId: string): Promise<MaintenanceOrder>;
   notifyMaintenance(id: string, notes?: string): Promise<MaintenanceOrder>;
   linkMaintenanceSale(id: string, payload: { saleId?: string; folio?: string }): Promise<MaintenanceOrder>;
   unlinkMaintenanceSale(id: string): Promise<MaintenanceOrder>;

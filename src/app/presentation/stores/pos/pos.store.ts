@@ -5,6 +5,7 @@ import type {
   PredefinedService,
   Branch,
   Sale,
+  MaintenanceOrder,
 } from '@/app/domain';
 import { posUseCases } from '@/core/di/container';
 
@@ -19,6 +20,9 @@ export interface Cart {
   applyTax: boolean;
   isFullDiscount: boolean;
   applyCommission?: boolean;
+  maintenanceOrderId?: string;
+  maintenanceOrderLabel?: string;
+  maintenanceCustomerId?: string;
   createdAt: number;
 }
 
@@ -76,12 +80,16 @@ interface POSState {
   applyTax: boolean;
   isFullDiscount: boolean;
   applyCommission: boolean;
+  activeMaintenanceOrderId?: string;
+  activeMaintenanceOrderLabel?: string;
+  activeMaintenanceCustomerId?: string;
 
   // Multi-cart actions
   createCart: (label?: string) => void;
   switchCart: (cartId: string) => void;
   deleteCart: (cartId: string) => void;
   renameCart: (cartId: string, label: string) => void;
+  loadMaintenanceOrderIntoCart: (order: MaintenanceOrder) => void;
 
   // Cart actions (operate on active cart)
   addProductToCart: (product: Product, quantity?: number) => void;
@@ -165,6 +173,9 @@ function syncFromActiveCart(carts: Cart[], activeCartId: string) {
     applyTax: active.applyTax,
     isFullDiscount: active.isFullDiscount,
     applyCommission: Boolean(active.applyCommission),
+    activeMaintenanceOrderId: active.maintenanceOrderId,
+    activeMaintenanceOrderLabel: active.maintenanceOrderLabel,
+    activeMaintenanceCustomerId: active.maintenanceCustomerId,
     ...totals,
   };
 }
@@ -240,6 +251,96 @@ export const usePOSStore = create<POSState>((set, get) => ({
     );
     set({ carts: newCarts });
     // No need to sync totals, label doesn't affect them
+  },
+
+  loadMaintenanceOrderIntoCart: (order) => {
+    const { carts, activeCartId } = get();
+    const existingCart = carts.find(c => c.maintenanceOrderId === order.id);
+    if (existingCart) {
+      set({
+        activeCartId: existingCart.id,
+        ...syncFromActiveCart(carts, existingCart.id),
+      });
+      return;
+    }
+
+    const items: CartItem[] = [];
+    const labor = Number(order.laborCost ?? order.laborPrice ?? 0);
+    if (labor > 0) {
+      items.push({
+        cartId: makeCartId(),
+        type: 'service',
+        name: order.serviceRequested || 'Mano de Obra Taller',
+        quantity: 1,
+        unitPrice: labor,
+        originalPrice: labor,
+        subtotal: labor,
+        isNoAplica: false,
+      });
+    }
+
+    for (const used of order.itemsUsed || []) {
+      const price = Number(used.sellingPriceSnapshot ?? used.product?.sellingPrice ?? 0);
+      const qty = Math.max(1, Number(used.quantity) || 1);
+      const productObj: Product = {
+        id: used.productId,
+        _id: used.productId,
+        sku: used.sku || used.product?.sku || '',
+        name: used.name || used.product?.name || 'Insumo',
+        costPrice: used.costPriceSnapshot || 0,
+        sellingPrice: price,
+        stock: used.product?.stock ?? qty,
+        minStock: 0,
+        unit: used.product?.unit || 'piece',
+        compatibility: [],
+      };
+      items.push({
+        cartId: makeCartId(),
+        type: 'product',
+        product: productObj,
+        name: productObj.name,
+        sku: productObj.sku,
+        quantity: qty,
+        unitPrice: price,
+        originalPrice: price,
+        subtotal: qty * price,
+        isNoAplica: false,
+      });
+    }
+
+    const label = `Orden #${order.id.slice(-6).toUpperCase()}`;
+    const orderDesc = `${order.vehicle?.brand || ''} ${order.vehicle?.model || ''} — ${order.customer?.name || ''}`.trim();
+    const activeCart = getActiveCart({ carts, activeCartId });
+    const canReuseActive = activeCart && activeCart.items.length === 0 && !activeCart.maintenanceOrderId;
+
+    if (canReuseActive) {
+      const updatedCarts = carts.map(c =>
+        c.id === activeCart.id
+          ? {
+              ...c,
+              label,
+              items,
+              maintenanceOrderId: order.id,
+              maintenanceOrderLabel: orderDesc,
+              maintenanceCustomerId: order.customer?.id || order.customer?._id,
+            }
+          : c
+      );
+      set(syncFromActiveCart(updatedCarts, activeCart.id));
+    } else {
+      const newCart: Cart = {
+        ...makeNewCart(label),
+        items,
+        maintenanceOrderId: order.id,
+        maintenanceOrderLabel: orderDesc,
+        maintenanceCustomerId: order.customer?.id || order.customer?._id,
+      };
+      const newCarts = [...carts, newCart];
+      set({
+        ...syncFromActiveCart(newCarts, newCart.id),
+        activeCartId: newCart.id,
+      });
+    }
   },
 
   // ── Calculate Totals ────────────────────────────────────────────────────────
@@ -547,7 +648,16 @@ export const usePOSStore = create<POSState>((set, get) => ({
     const { activeCartId, carts } = get();
     const newCarts = carts.map(c =>
       c.id === activeCartId
-        ? { ...c, items: [], applyTax: false, isFullDiscount: false, applyCommission: false }
+        ? {
+            ...c,
+            items: [],
+            applyTax: false,
+            isFullDiscount: false,
+            applyCommission: false,
+            maintenanceOrderId: undefined,
+            maintenanceOrderLabel: undefined,
+            maintenanceCustomerId: undefined,
+          }
         : c
     );
     set(syncFromActiveCart(newCarts, activeCartId));

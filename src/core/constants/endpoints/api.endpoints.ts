@@ -52,6 +52,7 @@ export const API_ENDPOINTS = {
     NOTIFY: (id: string) => `/maintenance/${id}/notify`,
     NOTES: (id: string) => `/maintenance/${id}/notes`,
     ITEMS: (id: string) => `/maintenance/${id}/items`,
+    ITEM_BY_PRODUCT: (id: string, productId: string) => `/maintenance/${id}/items/${productId}`,
     EVIDENCE: (id: string) => `/maintenance/${id}/evidence`,
     LINK_SALE: (id: string) => `/maintenance/${id}/link-sale`,
     UNLINK_SALE: (id: string) => `/maintenance/${id}/unlink-sale`,

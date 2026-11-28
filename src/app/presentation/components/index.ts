@@ -68,6 +68,7 @@ export * from './organisms/AttendanceWidget/AttendanceWidget';
 export * from './organisms/DashboardFilters/DashboardFilters';
 export * from './organisms/Drawers/DashboardQuickDetailDrawer/DashboardQuickDetailDrawer';
 export * from './organisms/Drawers/MaintenanceDetailDrawer/MaintenanceDetailDrawer';
+export * from './organisms/MaintenanceSuppliesSection/MaintenanceSuppliesSectionOrganism';
 export * from './organisms/Drawers/MerchandiseReceptionDrawer/MerchandiseReceptionDrawer';
 export * from './organisms/Drawers/MerchandiseReceptionDrawer/ReceptionDetailDrawer';
 export * from './organisms/Drawers/MerchandiseReceptionDrawer/QuickAddProductModal';

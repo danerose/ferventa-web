@@ -108,7 +108,19 @@ export const ServiceInvoiceReceipt: React.FC<ServiceInvoiceReceiptProps> = ({
   // Separate services from parts/supplies
   const parsedItems = parseInvoiceItems(sale?.items || []);
   const serviceItems = parsedItems.filter((it) => it.type === 'service');
-  const partItems = parsedItems.filter((it) => it.type !== 'service');
+  const salePartItems = parsedItems.filter((it) => it.type !== 'service');
+  const fallbackOrderPartItems: InvoiceItem[] = !sale && order?.itemsUsed?.length
+    ? order.itemsUsed.map((used, idx) => ({
+        id: used.productId || `used-${idx}`,
+        name: used.name,
+        sku: used.sku,
+        quantity: used.quantity,
+        unitPrice: used.sellingPriceSnapshot || 0,
+        subtotal: (used.sellingPriceSnapshot || 0) * used.quantity,
+        type: 'product' as const,
+      }))
+    : [];
+  const partItems = salePartItems.length > 0 ? salePartItems : fallbackOrderPartItems;
 
   const laborTotal = serviceItems.reduce((acc, it) => acc + (it.subtotal || (it.unitPrice * it.quantity)), 0);
   const partsTotal = partItems.reduce((acc, it) => acc + (it.subtotal || (it.unitPrice * it.quantity)), 0);

@@ -32,6 +32,32 @@ export interface MaintenanceTask {
   };
 }
 
+export interface MaintenanceItemUsed {
+  productId: string;
+  product?: {
+    id?: string;
+    _id?: string;
+    sku?: string;
+    name?: string;
+    stock?: number;
+    sealedStock?: number;
+    sellingPrice?: number;
+    unit?: string;
+    brand?: { id?: string; _id?: string; name?: string } | string;
+  } | null;
+  sku: string;
+  name: string;
+  quantity: number;
+  costPriceSnapshot: number;
+  sellingPriceSnapshot: number;
+  addedBy?: {
+    _id?: string;
+    id?: string;
+    name?: string;
+  } | null;
+  addedAt?: string;
+}
+
 export interface MaintenanceEvidenceItem {
   stage: string;
   photoUrls: string[];
@@ -92,6 +118,7 @@ export interface MaintenanceOrder {
   notifiedAt?: string;
   deliveredAt?: string;
   diagnosticNotes?: DiagnosticNote[];
+  itemsUsed?: MaintenanceItemUsed[];
   statusHistory?: MaintenanceStatusHistoryItem[];
   notifications?: NotificationLogItem[];
   tasks?: MaintenanceTask[];

@@ -42,6 +42,18 @@ export class MaintenanceRepository implements IMaintenanceRepository {
     return this.remote.addDiagnosticNote(id, note);
   }
 
+  addItemUsed(id: string, productId: string, quantity: number): Promise<MaintenanceOrder> {
+    return this.remote.addItemUsed(id, productId, quantity);
+  }
+
+  updateItemUsedQuantity(id: string, productId: string, quantity: number): Promise<MaintenanceOrder> {
+    return this.remote.updateItemUsedQuantity(id, productId, quantity);
+  }
+
+  removeItemUsed(id: string, productId: string): Promise<MaintenanceOrder> {
+    return this.remote.removeItemUsed(id, productId);
+  }
+
   notifyMaintenance(id: string, notes?: string): Promise<MaintenanceOrder> {
     return this.remote.notifyMaintenance(id, notes);
   }

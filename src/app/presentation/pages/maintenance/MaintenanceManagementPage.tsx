@@ -1191,13 +1191,19 @@ export const MaintenanceManagementPage: React.FC = () => {
                           </Text>
                         </Flex>
                       )}
-                      <div className="mt-1">
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <div className="bg-primary/10 border border-primary/20 rounded-md px-2.5 py-1 inline-flex items-center gap-1.5 max-w-full">
                           <Icon name="Wrench" size="xs" className="text-primary shrink-0" />
                           <span className="text-xs font-bold text-primary truncate">
                             {order.serviceRequested || 'Mantenimiento General'}
                           </span>
                         </div>
+                        {order.itemsUsed && order.itemsUsed.length > 0 && (
+                          <Badge variant="soft" color="info" size="xs" className="gap-1">
+                            <Icon name="Package" size="xs" />
+                            {order.itemsUsed.length} {order.itemsUsed.length === 1 ? 'insumo' : 'insumos'}
+                          </Badge>
+                        )}
                       </div>
                     </Stack>
 
@@ -1286,6 +1292,7 @@ export const MaintenanceManagementPage: React.FC = () => {
         onUpdateLaborCost={handleUpdateLaborCost}
         onLinkSale={(order) => setOrderToLinkSale(order)}
         onUnlinkSale={handleUnlinkSale}
+        onToast={addToast}
       />
 
       {/* Notify Customer Modal */}

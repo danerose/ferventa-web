@@ -48,6 +48,7 @@ import {
   SpecialOrdersUseCases,
   POSUseCases,
   UserUseCases,
+  SearchInventoryProductsUseCase,
 } from '@/app/domain/usecases';
 
 // ─── 1. Infrastructure Services ─────────────────────────────────────────────
@@ -138,7 +139,11 @@ export const updateMaintenanceOrderUseCase = maintenanceUseCases.updateMaintenan
 export const deleteMaintenanceOrderUseCase = maintenanceUseCases.deleteMaintenanceOrderUseCase;
 export const updateMaintenanceStatusUseCase = maintenanceUseCases.updateMaintenanceStatusUseCase;
 export const addDiagnosticNoteUseCase = maintenanceUseCases.addDiagnosticNoteUseCase;
+export const addItemUsedUseCase = maintenanceUseCases.addItemUsedUseCase;
+export const updateItemUsedQuantityUseCase = maintenanceUseCases.updateItemUsedQuantityUseCase;
+export const removeItemUsedUseCase = maintenanceUseCases.removeItemUsedUseCase;
 export const notifyMaintenanceUseCase = maintenanceUseCases.notifyMaintenanceUseCase;
+export const searchInventoryProductsUseCase = new SearchInventoryProductsUseCase(inventoryRepository);
 export const directReceptionMaintenanceUseCase = maintenanceUseCases.directReceptionMaintenanceUseCase;
 export const getOrderPdfBlobUseCase = maintenanceUseCases.getOrderPdfBlobUseCase;
 

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { maintenanceUseCases } from '@/core/di/container';
-import type { AdminMaintenanceOrder } from '@/app/domain';
+import { maintenanceUseCases, searchInventoryProductsUseCase } from '@/core/di/container';
+import type { AdminMaintenanceOrder, Product } from '@/app/domain';
 import type { MaintenanceStage } from '@/core/enums';
 
 export type MaintenanceScope = 'active' | 'delivered_recent' | 'history';
@@ -25,8 +25,18 @@ interface MaintenanceState {
   updatingId: string | null;
   uploadingEvidence: boolean;
   addingNote: boolean;
+  updatingItems: boolean;
   notifying: boolean;
   error: string | null;
+
+  // Paginated inventory catalog for supplies selection (default 10 per page)
+  inventoryProducts: Product[];
+  inventoryPage: number;
+  inventoryLimit: number;
+  inventoryTotal: number;
+  inventoryTotalPages: number;
+  inventorySearch: string;
+  inventoryLoading: boolean;
 
   setActiveScope: (scope: MaintenanceScope) => void;
   setWeekRefDate: (date: Date | ((prev: Date) => Date)) => void;
@@ -38,6 +48,13 @@ interface MaintenanceState {
   assignMechanic: (accessToken: string, id: string, mechanicId: string) => Promise<boolean>;
   updateMaintenanceLaborCost: (accessToken: string, id: string, laborCost: number) => Promise<boolean>;
   addDiagnosticNote: (accessToken: string, id: string, note: string) => Promise<boolean>;
+  addItemUsed: (accessToken: string, id: string, productId: string, quantity: number) => Promise<boolean>;
+  updateItemUsedQuantity: (accessToken: string, id: string, productId: string, quantity: number) => Promise<boolean>;
+  removeItemUsed: (accessToken: string, id: string, productId: string) => Promise<boolean>;
+  fetchInventoryProducts: (accessToken: string, params?: { search?: string; page?: number; limit?: number }) => Promise<void>;
+  setInventorySearch: (search: string) => void;
+  setInventoryPage: (page: number) => void;
+  setInventoryLimit: (limit: number) => void;
   notifyCustomer: (accessToken: string, id: string, notes?: string) => Promise<boolean>;
   linkMaintenanceSale: (accessToken: string, id: string, payload: { saleId?: string; folio?: string }) => Promise<boolean>;
   unlinkMaintenanceSale: (accessToken: string, id: string) => Promise<boolean>;
@@ -68,8 +85,17 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => ({
   updatingId: null,
   uploadingEvidence: false,
   addingNote: false,
+  updatingItems: false,
   notifying: false,
   error: null,
+
+  inventoryProducts: [],
+  inventoryPage: 1,
+  inventoryLimit: 10,
+  inventoryTotal: 0,
+  inventoryTotalPages: 1,
+  inventorySearch: '',
+  inventoryLoading: false,
 
   setActiveScope: (scope: MaintenanceScope) => set({ activeScope: scope }),
 
@@ -239,6 +265,93 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => ({
       return false;
     }
   },
+
+  addItemUsed: async (_accessToken: string, id: string, productId: string, quantity: number) => {
+    set({ updatingItems: true, error: null });
+    try {
+      const updatedOrder = await maintenanceUseCases.addItemUsed(id, productId, quantity);
+      set((state) => ({
+        maintenances: state.maintenances.map((item) =>
+          item.id === id ? updatedOrder : item
+        ),
+        selectedOrder: state.selectedOrder?.id === id ? updatedOrder : state.selectedOrder,
+        updatingItems: false,
+      }));
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al agregar insumo';
+      set({ error: msg, updatingItems: false });
+      return false;
+    }
+  },
+
+  updateItemUsedQuantity: async (_accessToken: string, id: string, productId: string, quantity: number) => {
+    set({ updatingItems: true, error: null });
+    try {
+      const updatedOrder = await maintenanceUseCases.updateItemUsedQuantity(id, productId, quantity);
+      set((state) => ({
+        maintenances: state.maintenances.map((item) =>
+          item.id === id ? updatedOrder : item
+        ),
+        selectedOrder: state.selectedOrder?.id === id ? updatedOrder : state.selectedOrder,
+        updatingItems: false,
+      }));
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al actualizar cantidad del insumo';
+      set({ error: msg, updatingItems: false });
+      return false;
+    }
+  },
+
+  removeItemUsed: async (_accessToken: string, id: string, productId: string) => {
+    set({ updatingItems: true, error: null });
+    try {
+      const updatedOrder = await maintenanceUseCases.removeItemUsed(id, productId);
+      set((state) => ({
+        maintenances: state.maintenances.map((item) =>
+          item.id === id ? updatedOrder : item
+        ),
+        selectedOrder: state.selectedOrder?.id === id ? updatedOrder : state.selectedOrder,
+        updatingItems: false,
+      }));
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al eliminar insumo';
+      set({ error: msg, updatingItems: false });
+      return false;
+    }
+  },
+
+  fetchInventoryProducts: async (accessToken: string, params?: { search?: string; page?: number; limit?: number }) => {
+    if (!accessToken) return;
+    const search = params?.search !== undefined ? params.search : get().inventorySearch;
+    const page = params?.page !== undefined ? params.page : get().inventoryPage;
+    const limit = params?.limit !== undefined ? params.limit : get().inventoryLimit;
+
+    set({ inventoryLoading: true });
+    try {
+      const res = await searchInventoryProductsUseCase.execute(accessToken, {
+        search,
+        page,
+        limit,
+      });
+      set({
+        inventoryProducts: res.items || [],
+        inventoryPage: res.page || page,
+        inventoryLimit: res.limit || limit,
+        inventoryTotal: res.total || 0,
+        inventoryTotalPages: res.totalPages || 1,
+        inventoryLoading: false,
+      });
+    } catch {
+      set({ inventoryLoading: false });
+    }
+  },
+
+  setInventorySearch: (inventorySearch: string) => set({ inventorySearch, inventoryPage: 1 }),
+  setInventoryPage: (inventoryPage: number) => set({ inventoryPage }),
+  setInventoryLimit: (inventoryLimit: number) => set({ inventoryLimit, inventoryPage: 1 }),
 
   notifyCustomer: async (_accessToken: string, id: string, notes?: string) => {
     set({ notifying: true, error: null });

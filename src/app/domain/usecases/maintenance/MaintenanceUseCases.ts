@@ -12,6 +12,9 @@ import { UpdateMaintenanceOrderUseCase } from './UpdateMaintenanceOrderUseCase';
 import { DeleteMaintenanceOrderUseCase } from './DeleteMaintenanceOrderUseCase';
 import { UpdateMaintenanceStatusUseCase } from './UpdateMaintenanceStatusUseCase';
 import { AddDiagnosticNoteUseCase } from './AddDiagnosticNoteUseCase';
+import { AddItemUsedUseCase } from './AddItemUsedUseCase';
+import { UpdateItemUsedQuantityUseCase } from './UpdateItemUsedQuantityUseCase';
+import { RemoveItemUsedUseCase } from './RemoveItemUsedUseCase';
 import { NotifyMaintenanceUseCase } from './NotifyMaintenanceUseCase';
 import { LinkMaintenanceSaleUseCase } from './LinkMaintenanceSaleUseCase';
 import { UnlinkMaintenanceSaleUseCase } from './UnlinkMaintenanceSaleUseCase';
@@ -32,6 +35,9 @@ export class MaintenanceUseCases {
   public readonly deleteMaintenanceOrderUseCase: DeleteMaintenanceOrderUseCase;
   public readonly updateMaintenanceStatusUseCase: UpdateMaintenanceStatusUseCase;
   public readonly addDiagnosticNoteUseCase: AddDiagnosticNoteUseCase;
+  public readonly addItemUsedUseCase: AddItemUsedUseCase;
+  public readonly updateItemUsedQuantityUseCase: UpdateItemUsedQuantityUseCase;
+  public readonly removeItemUsedUseCase: RemoveItemUsedUseCase;
   public readonly notifyMaintenanceUseCase: NotifyMaintenanceUseCase;
   public readonly linkMaintenanceSaleUseCase: LinkMaintenanceSaleUseCase;
   public readonly unlinkMaintenanceSaleUseCase: UnlinkMaintenanceSaleUseCase;
@@ -47,6 +53,9 @@ export class MaintenanceUseCases {
     this.deleteMaintenanceOrderUseCase = new DeleteMaintenanceOrderUseCase(repository);
     this.updateMaintenanceStatusUseCase = new UpdateMaintenanceStatusUseCase(repository);
     this.addDiagnosticNoteUseCase = new AddDiagnosticNoteUseCase(repository);
+    this.addItemUsedUseCase = new AddItemUsedUseCase(repository);
+    this.updateItemUsedQuantityUseCase = new UpdateItemUsedQuantityUseCase(repository);
+    this.removeItemUsedUseCase = new RemoveItemUsedUseCase(repository);
     this.notifyMaintenanceUseCase = new NotifyMaintenanceUseCase(repository);
     this.linkMaintenanceSaleUseCase = new LinkMaintenanceSaleUseCase(repository);
     this.unlinkMaintenanceSaleUseCase = new UnlinkMaintenanceSaleUseCase(repository);
@@ -81,6 +90,18 @@ export class MaintenanceUseCases {
 
   addDiagnosticNote(id: string, note: string): Promise<MaintenanceOrder> {
     return this.addDiagnosticNoteUseCase.execute(id, note);
+  }
+
+  addItemUsed(id: string, productId: string, quantity: number): Promise<MaintenanceOrder> {
+    return this.addItemUsedUseCase.execute(id, productId, quantity);
+  }
+
+  updateItemUsedQuantity(id: string, productId: string, quantity: number): Promise<MaintenanceOrder> {
+    return this.updateItemUsedQuantityUseCase.execute(id, productId, quantity);
+  }
+
+  removeItemUsed(id: string, productId: string): Promise<MaintenanceOrder> {
+    return this.removeItemUsedUseCase.execute(id, productId);
   }
 
   notifyMaintenance(id: string, notes?: string): Promise<MaintenanceOrder> {

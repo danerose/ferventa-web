@@ -8,3 +8,4 @@ export * from './appointment';
 export * from './schedule';
 export * from './maintenance';
 export * from './customer';
+export * from './inventory';

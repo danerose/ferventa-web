@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Flex,
@@ -16,6 +17,7 @@ import {
   Grid,
   KbdBadge,
   Modal,
+  MaintenanceSuppliesSectionOrganism,
 } from '@/app/presentation/components';
 import {
   ServiceStatus,
@@ -23,6 +25,7 @@ import {
   SERVICE_STATUS_LABELS,
   UserRole,
 } from '@/core/enums';
+import { APP_ROUTES, PERMISSIONS } from '@/core/constants';
 import { useAuthorization } from '@/core/hooks';
 import { EntityAuditLogsModal } from '@/app/presentation/components/organisms/Modals/EntityAuditLogsModal';
 import type { AdminMaintenanceOrder, Sale } from '@/app/domain';
@@ -48,6 +51,7 @@ export interface MaintenanceDetailDrawerProps {
   onUpdateLaborCost?: (id: string, newCost: number) => Promise<void>;
   onLinkSale?: (order: AdminMaintenanceOrder) => void;
   onUnlinkSale?: (id: string) => Promise<void>;
+  onToast?: (type: 'success' | 'error', message: string) => void;
 }
 
 export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = ({
@@ -63,10 +67,13 @@ export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = (
   onUpdateLaborCost,
   onLinkSale,
   onUnlinkSale,
+  onToast,
 }) => {
+  const navigate = useNavigate();
   const { activeBranchName } = useActiveBranch();
-  const { hasRole } = useAuthorization();
+  const { hasRole, hasPermission } = useAuthorization();
   const isAdmin = hasRole([UserRole.Admin]);
+  const canCreatePosSale = hasPermission(PERMISSIONS.POS_SALE_CREATE);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [newNote, setNewNote] = useState('');
   const [isSubmittingNote, setIsSubmittingNote] = useState(false);
@@ -685,6 +692,9 @@ export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = (
               );
             })()}
 
+            {/* SUPPLIES & PARTS USED SECTION (Non-deducting until POS checkout) */}
+            <MaintenanceSuppliesSectionOrganism order={order} onFeedback={onToast} />
+
             {/* POS SALE TICKET SECTION */}
             <Box bg="base-100" rounded="DEFAULT" className="p-4 border border-base-300 shadow-xs space-y-3">
               <Flex justify="between" align="center">
@@ -799,16 +809,31 @@ export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = (
                       Asocia el ticket de cobro emitido en el Punto de Venta (POS) para refacciones y mano de obra.
                     </Text>
                   </Box>
-                  {!isMechanic && onLinkSale && (
-                    <PrimaryButton
-                      size="xs"
-                      color="primary"
-                      className="shrink-0"
-                      onClick={() => onLinkSale(order)}
-                      iconStart={<Icon name="Link" size="xs" />}
-                    >
-                      Vincular Ticket POS
-                    </PrimaryButton>
+                  {!isMechanic && (
+                    <Flex align="center" gap="xs" wrap className="shrink-0">
+                      {canCreatePosSale && ((order.itemsUsed?.length || 0) > 0 || (order.laborCost || order.laborPrice || 0) > 0) && (
+                        <PrimaryButton
+                          size="xs"
+                          color="success"
+                          onClick={() => {
+                            onClose();
+                            navigate(`${APP_ROUTES.ADMIN.POS}?maintenanceId=${order.id}`);
+                          }}
+                          iconStart={<Icon name="ShoppingCart" size="xs" />}
+                        >
+                          Cobrar en POS
+                        </PrimaryButton>
+                      )}
+                      {onLinkSale && (
+                        <SecondaryButton
+                          size="xs"
+                          onClick={() => onLinkSale(order)}
+                          iconStart={<Icon name="Link" size="xs" />}
+                        >
+                          Vincular Ticket POS
+                        </SecondaryButton>
+                      )}
+                    </Flex>
                   )}
                 </Box>
               )}

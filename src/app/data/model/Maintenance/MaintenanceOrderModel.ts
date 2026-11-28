@@ -22,6 +22,26 @@ export interface RawMaintenanceOrderResponse {
     createdAt: string;
     createdBy?: { _id?: string; id?: string; name?: string };
   }[];
+  itemsUsed?: {
+    product?: {
+      id?: string;
+      _id?: string;
+      sku?: string;
+      name?: string;
+      stock?: number;
+      sealedStock?: number;
+      sellingPrice?: number;
+      unit?: string;
+      brand?: { id?: string; _id?: string; name?: string } | string;
+    } | string | null;
+    sku?: string;
+    name?: string;
+    quantity?: number;
+    costPriceSnapshot?: number;
+    sellingPriceSnapshot?: number;
+    addedBy?: { _id?: string; id?: string; name?: string } | null;
+    addedAt?: string;
+  }[];
   statusHistory?: {
     status: string;
     changedAt: string;
@@ -105,6 +125,7 @@ export class MaintenanceOrderModel {
         laborPrice: 0,
         serviceRequested: 'Servicio de mantenimiento',
         diagnosticNotes: [],
+        itemsUsed: [],
         receptionDate: new Date().toISOString(),
         customer: { id: '', _id: '', name: 'Sin nombre' },
         vehicle: { id: '', _id: '', brand: 'Sin marca', model: 'Sin modelo', year: 0, serialNumberLastFour: '' },
@@ -177,6 +198,31 @@ export class MaintenanceOrderModel {
       serviceRequested,
       appointment: appointmentObj,
       diagnosticNotes: raw.diagnosticNotes || [],
+      itemsUsed: Array.isArray(raw.itemsUsed)
+        ? raw.itemsUsed.map((item) => {
+            const prodObj =
+              item.product && typeof item.product === 'object' ? item.product : null;
+            const productId = prodObj
+              ? String(prodObj.id || prodObj._id || '')
+              : String(item.product || '');
+            return {
+              productId,
+              product: prodObj
+                ? {
+                    ...prodObj,
+                    id: String(prodObj.id || prodObj._id || ''),
+                  }
+                : null,
+              sku: item.sku || prodObj?.sku || '',
+              name: item.name || prodObj?.name || 'Insumo',
+              quantity: Number(item.quantity) || 1,
+              costPriceSnapshot: Number(item.costPriceSnapshot) || 0,
+              sellingPriceSnapshot: Number(item.sellingPriceSnapshot) || 0,
+              addedBy: item.addedBy || null,
+              addedAt: item.addedAt,
+            };
+          })
+        : [],
       receptionDate: raw.receptionDate || raw.createdAt,
       startedAt,
       completedAt,

@@ -118,6 +118,29 @@ export class MaintenanceRemoteDataSource {
     return MaintenanceOrderModel.toEntity(res.data);
   }
 
+  async addItemUsed(id: string, productId: string, quantity: number): Promise<MaintenanceOrder> {
+    const res = await this.network.post<ApiResponse<RawMaintenanceOrderResponse>>(
+      API_ENDPOINTS.MAINTENANCE.ITEMS(id),
+      { productId, quantity }
+    );
+    return MaintenanceOrderModel.toEntity(res.data);
+  }
+
+  async updateItemUsedQuantity(id: string, productId: string, quantity: number): Promise<MaintenanceOrder> {
+    const res = await this.network.patch<ApiResponse<RawMaintenanceOrderResponse>>(
+      API_ENDPOINTS.MAINTENANCE.ITEM_BY_PRODUCT(id, productId),
+      { quantity }
+    );
+    return MaintenanceOrderModel.toEntity(res.data);
+  }
+
+  async removeItemUsed(id: string, productId: string): Promise<MaintenanceOrder> {
+    const res = await this.network.delete<ApiResponse<RawMaintenanceOrderResponse>>(
+      API_ENDPOINTS.MAINTENANCE.ITEM_BY_PRODUCT(id, productId)
+    );
+    return MaintenanceOrderModel.toEntity(res.data);
+  }
+
   async notifyMaintenance(id: string, notes?: string): Promise<MaintenanceOrder> {
     const res = await this.network.patch<ApiResponse<RawMaintenanceOrderResponse>>(
       API_ENDPOINTS.MAINTENANCE.NOTIFY(id),

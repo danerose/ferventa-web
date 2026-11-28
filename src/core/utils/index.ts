@@ -7,3 +7,4 @@ export * from './formatters/formatWhatsAppMessages';
 export * from './formatters/auditFormatters';
 export * from './translate/translateRole';
 export * from './auth/authorization.util';
+export * from './pagination/pagination.util';
