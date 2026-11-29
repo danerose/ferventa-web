@@ -86,10 +86,12 @@ export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = (
   const [laborCostValue, setLaborCostValue] = useState<number | string>('');
   const [savingLaborCost, setSavingLaborCost] = useState(false);
   const [showUnlinkConfirmModal, setShowUnlinkConfirmModal] = useState(false);
+  const [isSuppliesModalOpen, setIsSuppliesModalOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen) {
       setIsAuditModalOpen(false);
+      setIsSuppliesModalOpen(false);
     }
     if (order) {
       setLaborCostValue(order.laborCost ?? order.laborPrice ?? 0);
@@ -101,12 +103,13 @@ export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = (
     if (!isOpen || !order) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
+        if (isSuppliesModalOpen || isAuditModalOpen || showUnlinkConfirmModal) return;
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, order, onClose]);
+  }, [isOpen, order, onClose, isSuppliesModalOpen, isAuditModalOpen, showUnlinkConfirmModal]);
 
   if (!isOpen || !order) return null;
 
@@ -693,7 +696,11 @@ export const MaintenanceDetailDrawer: React.FC<MaintenanceDetailDrawerProps> = (
             })()}
 
             {/* SUPPLIES & PARTS USED SECTION (Non-deducting until POS checkout) */}
-            <MaintenanceSuppliesSectionOrganism order={order} onFeedback={onToast} />
+            <MaintenanceSuppliesSectionOrganism
+              order={order}
+              onFeedback={onToast}
+              onModalVisibilityChange={setIsSuppliesModalOpen}
+            />
 
             {/* POS SALE TICKET SECTION */}
             <Box bg="base-100" rounded="DEFAULT" className="p-4 border border-base-300 shadow-xs space-y-3">

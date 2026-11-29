@@ -5,6 +5,7 @@ import {
   Box,
   Flex,
   Icon,
+  Modal,
   NumberInput,
   PrimaryButton,
   SecondaryButton,
@@ -24,14 +25,18 @@ import {
   getPaginationRange,
 } from '@/core/utils';
 
+const MAX_INLINE_PREVIEW_ITEMS = 5;
+
 export interface MaintenanceSuppliesSectionProps {
   order: AdminMaintenanceOrder;
   onFeedback?: (type: 'success' | 'error', message: string) => void;
+  onModalVisibilityChange?: (isOpen: boolean) => void;
 }
 
 export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSectionProps> = ({
   order,
   onFeedback,
+  onModalVisibilityChange,
 }) => {
   const accessToken = useAuthStore((s) => s.accessToken);
   const {
@@ -70,33 +75,44 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
     }))
   );
 
-  const [isCatalogOpen, setIsCatalogOpen] = useState(true);
-  const [searchInput, setSearchInput] = useState(inventorySearch);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
   const [qtyByProductId, setQtyByProductId] = useState<Record<string, string>>({});
   const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const [modalNotice, setModalNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const isFirstSearchSync = useRef(true);
 
   const isDelivered = order.status === ServiceStatus.Delivered;
   const hasLinkedSale = Boolean(order.sale);
   const isLocked = isDelivered || hasLinkedSale;
   const itemsUsed = order.itemsUsed || [];
+  const visiblePreviewItems = itemsUsed.slice(0, MAX_INLINE_PREVIEW_ITEMS);
+  const hiddenItemsCount = Math.max(0, itemsUsed.length - MAX_INLINE_PREVIEW_ITEMS);
 
-  // Reset search and draft quantities when switching between orders
   useEffect(() => {
+    onModalVisibilityChange?.(isAddModalOpen || isDetailModalOpen);
+  }, [isAddModalOpen, isDetailModalOpen, onModalVisibilityChange]);
+
+  // Reset modal & search state when switching between maintenance orders
+  useEffect(() => {
+    setIsAddModalOpen(false);
+    setIsDetailModalOpen(false);
     setSearchInput('');
     setInventorySearch('');
     setQtyByProductId({});
+    setModalNotice(null);
   }, [order.id, setInventorySearch]);
 
-  // Fetch paginated inventory when catalog is open or pagination/search changes
+  // Fetch paginated inventory only when Add Supplies modal is open
   useEffect(() => {
-    if (!accessToken || !isCatalogOpen || isLocked) return;
+    if (!accessToken || !isAddModalOpen || isLocked) return;
     fetchInventoryProducts(accessToken, {
       search: inventorySearch,
       page: inventoryPage,
       limit: inventoryLimit,
     });
-  }, [accessToken, isCatalogOpen, isLocked, inventorySearch, inventoryPage, inventoryLimit, fetchInventoryProducts]);
+  }, [accessToken, isAddModalOpen, isLocked, inventorySearch, inventoryPage, inventoryLimit, fetchInventoryProducts]);
 
   // Debounce search input updates into store
   useEffect(() => {
@@ -128,6 +144,17 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
     return Number.isNaN(parsed) || parsed < 1 ? 1 : parsed;
   };
 
+  const handleOpenAddModal = () => {
+    setModalNotice(null);
+    setIsDetailModalOpen(false);
+    setIsAddModalOpen(true);
+  };
+
+  const handleCloseAddModal = () => {
+    setIsAddModalOpen(false);
+    setModalNotice(null);
+  };
+
   const handleAddProduct = async (product: Product) => {
     if (!accessToken || isLocked) return;
     const prodId = product.id || product._id || '';
@@ -138,9 +165,13 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
       const ok = await addItemUsed(accessToken, order.id, prodId, qty);
       if (ok) {
         setQtyByProductId((prev) => ({ ...prev, [prodId]: '1' }));
-        onFeedback?.('success', `Se agregó ${qty}x ${product.name} a la orden.`);
+        const msg = `Se agregó ${qty}x ${product.name} a la orden.`;
+        setModalNotice({ type: 'success', text: msg });
+        onFeedback?.('success', msg);
       } else {
-        onFeedback?.('error', 'No se pudo agregar el insumo a la orden.');
+        const errMsg = 'No se pudo agregar el insumo a la orden.';
+        setModalNotice({ type: 'error', text: errMsg });
+        onFeedback?.('error', errMsg);
       }
     } finally {
       setAddingProductId(null);
@@ -165,198 +196,285 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
     }
   };
 
+  const renderItemRow = (item: MaintenanceItemUsed, showAuditMeta: boolean) => {
+    const currentStock = item.product?.stock;
+    const stockColor =
+      currentStock === undefined
+        ? 'neutral'
+        : currentStock <= 0
+          ? 'error'
+          : currentStock < item.quantity
+            ? 'warning'
+            : 'success';
+
+    return (
+      <Box
+        key={item.productId || item.sku}
+        bg="base-200"
+        rounded="DEFAULT"
+        className="p-2.5 border border-base-300"
+      >
+        <Flex justify="between" align="center" gap="sm" wrap>
+          <Box className="min-w-0 flex-1">
+            <Flex align="center" gap="xs" wrap>
+              <Text size="xs" weight="bold" className="text-base-content truncate">
+                {item.name}
+              </Text>
+              {item.sku && (
+                <Badge variant="outline" color="neutral" size="xs" className="font-mono">
+                  {item.sku}
+                </Badge>
+              )}
+              {currentStock !== undefined && (
+                <Badge variant="soft" color={stockColor} size="xs">
+                  Stock: {currentStock}
+                </Badge>
+              )}
+            </Flex>
+            <Flex align="center" gap="xs" wrap className="mt-0.5">
+              <Text size="xs" variant="muted">
+                P. Unit: {formatCurrency(item.sellingPriceSnapshot)}
+              </Text>
+              {showAuditMeta && item.addedBy?.name && (
+                <Text size="xs" variant="muted">
+                  • Agregó: {item.addedBy.name}
+                </Text>
+              )}
+              {showAuditMeta && item.addedAt && (
+                <Text size="xs" variant="mono">
+                  • {formatCommentDate(item.addedAt)}
+                </Text>
+              )}
+            </Flex>
+          </Box>
+
+          <Flex align="center" gap="xs" className="shrink-0">
+            {!isLocked ? (
+              <Flex align="center" gap="xs" className="bg-base-100 px-1 py-0.5 rounded-DEFAULT border border-base-300">
+                <TertiaryButton
+                  size="xs"
+                  className="h-6 min-h-6 px-1.5"
+                  disabled={updatingItems || item.quantity <= 1}
+                  onClick={() => handleChangeItemQty(item, item.quantity - 1)}
+                  title="Disminuir cantidad"
+                >
+                  <Icon name="Minus" size="xs" />
+                </TertiaryButton>
+                <Text as="span" size="xs" weight="bold" variant="mono" className="min-w-[18px] text-center">
+                  {item.quantity}
+                </Text>
+                <TertiaryButton
+                  size="xs"
+                  className="h-6 min-h-6 px-1.5"
+                  disabled={updatingItems}
+                  onClick={() => handleChangeItemQty(item, item.quantity + 1)}
+                  title="Aumentar cantidad"
+                >
+                  <Icon name="Plus" size="xs" />
+                </TertiaryButton>
+              </Flex>
+            ) : (
+              <Badge variant="soft" color="neutral" size="xs" className="font-mono">
+                {item.quantity}x
+              </Badge>
+            )}
+
+            <Text size="xs" weight="bold" variant="mono" className="text-primary min-w-[66px] text-right">
+              {formatCurrency(item.sellingPriceSnapshot * item.quantity)}
+            </Text>
+
+            {!isLocked && (
+              <TertiaryButton
+                size="xs"
+                color="error"
+                className="h-6 min-h-6 px-1.5"
+                disabled={updatingItems}
+                onClick={() => handleRemoveItem(item)}
+                title="Quitar insumo de la orden"
+              >
+                <Icon name="Trash2" size="xs" />
+              </TertiaryButton>
+            )}
+          </Flex>
+        </Flex>
+      </Box>
+    );
+  };
+
   return (
-    <Box bg="base-100" rounded="DEFAULT" className="p-4 border border-base-300 shadow-xs space-y-4">
-      {/* Header */}
+    <Box bg="base-100" rounded="DEFAULT" className="p-4 border border-base-300 shadow-xs space-y-3">
+      {/* Compact Header */}
       <Flex justify="between" align="center" wrap gap="xs">
         <Flex align="center" gap="xs">
           <Icon name="Package" size="sm" className="text-primary" />
           <Text size="xs" weight="bold" variant="muted" className="uppercase tracking-wider">
             Insumos y Refacciones Utilizadas
           </Text>
-        </Flex>
-        <Flex align="center" gap="xs">
           <Badge variant="soft" color="primary" size="xs">
-            {itemsUsed.length} {itemsUsed.length === 1 ? 'insumo' : 'insumos'}
+            {itemsUsed.length}
           </Badge>
-          {!isLocked && (
+        </Flex>
+
+        <Flex align="center" gap="xs" wrap>
+          {itemsUsed.length > 0 && (
             <SecondaryButton
               size="xs"
-              onClick={() => setIsCatalogOpen((prev) => !prev)}
-              iconStart={<Icon name={isCatalogOpen ? 'ChevronUp' : 'Plus'} size="xs" />}
+              onClick={() => setIsDetailModalOpen(true)}
+              iconStart={<Icon name="Eye" size="xs" />}
             >
-              {isCatalogOpen ? 'Ocultar Inventario' : 'Agregar del Inventario'}
+              Ver Detalles
             </SecondaryButton>
+          )}
+          {!isLocked && (
+            <PrimaryButton
+              size="xs"
+              color="primary"
+              onClick={handleOpenAddModal}
+              iconStart={<Icon name="Plus" size="xs" />}
+            >
+              Agregar Insumos
+            </PrimaryButton>
           )}
         </Flex>
       </Flex>
 
-      {/* Non-deduction notice */}
-      <Box bg="base-200" rounded="DEFAULT" className="p-2.5 border border-base-300">
-        <Flex align="center" gap="xs">
-          <Icon name="Info" size="xs" className="text-info shrink-0" />
-          <Text size="xs" variant="muted">
-            {isDelivered
-              ? 'Orden entregada. La lista de insumos registrados es de solo lectura.'
-              : hasLinkedSale
-                ? 'Esta orden ya tiene un ticket de venta vinculado. Desvincúlalo si necesitas modificar los insumos.'
-                : 'Agregar insumos aquí solo los registra en la orden; no descuenta stock hasta que se cobre el ticket en caja.'}
-          </Text>
-        </Flex>
-      </Box>
-
-      {/* Added Supplies List */}
+      {/* Compact Added Supplies Preview (max 5 items) */}
       {itemsUsed.length === 0 ? (
-        <Box bg="base-200" rounded="DEFAULT" className="p-4 text-center border border-dashed border-base-300">
+        <Box bg="base-200" rounded="DEFAULT" className="p-4 text-center border border-dashed border-base-300 space-y-2">
           <Text size="xs" variant="muted">
-            No se han agregado refacciones ni insumos del inventario a esta orden.
+            No se han registrado refacciones ni insumos del inventario en esta orden.
           </Text>
+          {!isLocked && (
+            <Flex justify="center">
+              <SecondaryButton
+                size="xs"
+                onClick={handleOpenAddModal}
+                iconStart={<Icon name="Boxes" size="xs" />}
+              >
+                Explorar Inventario y Agregar
+              </SecondaryButton>
+            </Flex>
+          )}
         </Box>
       ) : (
         <Stack spacing="xs">
-          <Stack spacing="xs" className="max-h-60 overflow-y-auto pr-1">
-            {itemsUsed.map((item) => {
-              const currentStock = item.product?.stock;
-              const stockColor =
-                currentStock === undefined
-                  ? 'neutral'
-                  : currentStock <= 0
-                    ? 'error'
-                    : currentStock < item.quantity
-                      ? 'warning'
-                      : 'success';
+          {visiblePreviewItems.map((item) => renderItemRow(item, false))}
 
-              return (
-                <Box
-                  key={item.productId || item.sku}
-                  bg="base-200"
-                  rounded="DEFAULT"
-                  className="p-3 border border-base-300"
-                >
-                  <Flex justify="between" align="center" gap="sm" wrap>
-                    <Box className="min-w-0 flex-1">
-                      <Flex align="center" gap="xs" wrap>
-                        <Text size="xs" weight="bold" className="text-base-content truncate">
-                          {item.name}
-                        </Text>
-                        {item.sku && (
-                          <Badge variant="outline" color="neutral" size="xs" className="font-mono">
-                            {item.sku}
-                          </Badge>
-                        )}
-                        {currentStock !== undefined && (
-                          <Badge variant="soft" color={stockColor} size="xs">
-                            Stock: {currentStock}
-                          </Badge>
-                        )}
-                      </Flex>
-                      <Flex align="center" gap="xs" wrap className="mt-1">
-                        <Text size="xs" variant="muted">
-                          P. Unit: {formatCurrency(item.sellingPriceSnapshot)}
-                        </Text>
-                        {item.addedBy?.name && (
-                          <Text size="xs" variant="muted">
-                            • Agregó: {item.addedBy.name}
-                          </Text>
-                        )}
-                        {item.addedAt && (
-                          <Text size="xs" variant="mono">
-                            • {formatCommentDate(item.addedAt)}
-                          </Text>
-                        )}
-                      </Flex>
-                    </Box>
+          {hiddenItemsCount > 0 && (
+            <SecondaryButton
+              size="xs"
+              onClick={() => setIsDetailModalOpen(true)}
+              iconStart={<Icon name="List" size="xs" />}
+              className="w-full justify-center"
+            >
+              Mostrar {hiddenItemsCount} {hiddenItemsCount === 1 ? 'insumo más' : 'insumos más'} (Ver todos los {itemsUsed.length})
+            </SecondaryButton>
+          )}
 
-                    <Flex align="center" gap="xs" className="shrink-0">
-                      {!isLocked ? (
-                        <Flex align="center" gap="xs" className="bg-base-100 px-1.5 py-0.5 rounded-DEFAULT border border-base-300">
-                          <TertiaryButton
-                            size="xs"
-                            className="h-6 min-h-6 px-1.5"
-                            disabled={updatingItems || item.quantity <= 1}
-                            onClick={() => handleChangeItemQty(item, item.quantity - 1)}
-                            title="Disminuir cantidad"
-                          >
-                            <Icon name="Minus" size="xs" />
-                          </TertiaryButton>
-                          <Text as="span" size="xs" weight="bold" variant="mono" className="min-w-[20px] text-center">
-                            {item.quantity}
-                          </Text>
-                          <TertiaryButton
-                            size="xs"
-                            className="h-6 min-h-6 px-1.5"
-                            disabled={updatingItems}
-                            onClick={() => handleChangeItemQty(item, item.quantity + 1)}
-                            title="Aumentar cantidad"
-                          >
-                            <Icon name="Plus" size="xs" />
-                          </TertiaryButton>
-                        </Flex>
-                      ) : (
-                        <Badge variant="soft" color="neutral" size="xs" className="font-mono">
-                          {item.quantity}x
-                        </Badge>
-                      )}
-
-                      <Text size="xs" weight="bold" variant="mono" className="text-primary min-w-[70px] text-right">
-                        {formatCurrency(item.sellingPriceSnapshot * item.quantity)}
-                      </Text>
-
-                      {!isLocked && (
-                        <TertiaryButton
-                          size="xs"
-                          color="error"
-                          className="h-6 min-h-6 px-1.5"
-                          disabled={updatingItems}
-                          onClick={() => handleRemoveItem(item)}
-                          title="Quitar insumo de la orden"
-                        >
-                          <Icon name="Trash2" size="xs" />
-                        </TertiaryButton>
-                      )}
-                    </Flex>
-                  </Flex>
-                </Box>
-              );
-            })}
-          </Stack>
-
-          <Flex justify="between" align="center" className="pt-2 border-t border-base-300">
-            <Text size="xs" weight="semibold" variant="muted">
-              Subtotal Estimado en Insumos / Refacciones
+          <Flex justify="between" align="center" wrap gap="xs" className="pt-2 border-t border-base-300">
+            <Text size="xs" variant="muted">
+              {isDelivered
+                ? 'Orden entregada (solo lectura).'
+                : hasLinkedSale
+                  ? 'Ticket ya vinculado; desvincúlalo para editar insumos.'
+                  : 'No descuenta stock hasta el cobro en caja.'}
             </Text>
-            <Text size="sm" weight="bold" variant="mono" className="text-primary">
-              {formatCurrency(itemsSubtotal)}
-            </Text>
+            <Flex align="center" gap="xs">
+              <Text size="xs" weight="semibold" variant="muted">
+                Subtotal:
+              </Text>
+              <Text size="sm" weight="bold" variant="mono" className="text-primary">
+                {formatCurrency(itemsSubtotal)}
+              </Text>
+            </Flex>
           </Flex>
         </Stack>
       )}
 
-      {/* Paginated Inventory Browser */}
-      {!isLocked && isCatalogOpen && (
-        <Box bg="base-200" rounded="DEFAULT" className="p-3 border border-base-300 space-y-3">
-          <Flex justify="between" align="center" wrap gap="xs">
+      {/* MODAL 1: Add Supplies from Paginated Inventory (stays open across multiple additions) */}
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={handleCloseAddModal}
+        title="Agregar Insumos del Inventario"
+        headerVariant="primary"
+        maxWidth="760px"
+        footer={
+          <Flex justify="between" align="center" wrap gap="sm" className="w-full">
             <Flex align="center" gap="xs">
-              <Icon name="Boxes" size="xs" className="text-primary" />
-              <Text size="xs" weight="bold" className="uppercase tracking-wider">
-                Insumos Disponibles en Inventario
+              <Icon name="Info" size="xs" className="text-info shrink-0" />
+              <Text size="xs" variant="muted">
+                Puedes buscar y agregar varios insumos; el stock se descuenta hasta cobrar el ticket.
               </Text>
             </Flex>
-            <TertiaryButton
-              size="xs"
-              onClick={() =>
-                accessToken &&
-                fetchInventoryProducts(accessToken, {
-                  search: inventorySearch,
-                  page: inventoryPage,
-                  limit: inventoryLimit,
-                })
-              }
-              title="Actualizar inventario"
+            <PrimaryButton
+              size="sm"
+              color="success"
+              onClick={handleCloseAddModal}
+              iconStart={<Icon name="Check" size="xs" />}
             >
-              <Icon name="RefreshCw" size="xs" className={inventoryLoading ? 'animate-spin' : ''} />
-            </TertiaryButton>
+              Terminé de Agregar
+            </PrimaryButton>
           </Flex>
+        }
+      >
+        <Stack spacing="md">
+          {/* Live Order Supplies Summary */}
+          <Box bg="base-200" rounded="DEFAULT" className="p-3 border border-base-300">
+            <Flex justify="between" align="center" wrap gap="xs">
+              <Flex align="center" gap="xs">
+                <Icon name="ClipboardList" size="xs" className="text-primary" />
+                <Text size="xs" weight="bold">
+                  Registrados en esta orden: {itemsUsed.length}{' '}
+                  {itemsUsed.length === 1 ? 'insumo' : 'insumos'}
+                </Text>
+              </Flex>
+              <Flex align="center" gap="sm">
+                <Text size="xs" weight="bold" variant="mono" className="text-primary">
+                  Subtotal: {formatCurrency(itemsSubtotal)}
+                </Text>
+                {itemsUsed.length > 0 && (
+                  <SecondaryButton
+                    size="xs"
+                    onClick={() => {
+                      setIsAddModalOpen(false);
+                      setIsDetailModalOpen(true);
+                    }}
+                    iconStart={<Icon name="Eye" size="xs" />}
+                  >
+                    Ver Lista
+                  </SecondaryButton>
+                )}
+              </Flex>
+            </Flex>
+          </Box>
+
+          {/* Inline Feedback Banner after adding an item */}
+          {modalNotice && (
+            <Box
+              bg={modalNotice.type === 'success' ? 'success' : 'error'}
+              rounded="DEFAULT"
+              className="p-2.5"
+            >
+              <Flex justify="between" align="center" gap="xs">
+                <Flex align="center" gap="xs">
+                  <Icon
+                    name={modalNotice.type === 'success' ? 'CheckCircle' : 'AlertCircle'}
+                    size="xs"
+                  />
+                  <Text size="xs" weight="semibold" className="text-current">
+                    {modalNotice.text}
+                  </Text>
+                </Flex>
+                <TertiaryButton
+                  size="xs"
+                  className="h-5 min-h-5 px-1 text-current"
+                  onClick={() => setModalNotice(null)}
+                >
+                  <Icon name="X" size="xs" />
+                </TertiaryButton>
+              </Flex>
+            </Box>
+          )}
 
           {/* Search Bar */}
           <Flex align="center" gap="xs">
@@ -384,17 +502,32 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
                 <Icon name="X" size="xs" />
               </TertiaryButton>
             )}
+            <TertiaryButton
+              size="xs"
+              onClick={() =>
+                accessToken &&
+                fetchInventoryProducts(accessToken, {
+                  search: inventorySearch,
+                  page: inventoryPage,
+                  limit: inventoryLimit,
+                })
+              }
+              title="Actualizar inventario"
+            >
+              <Icon name="RefreshCw" size="xs" className={inventoryLoading ? 'animate-spin' : ''} />
+            </TertiaryButton>
           </Flex>
 
-          {/* Product List */}
+          {/* Paginated Product List */}
           {inventoryLoading ? (
             <Stack spacing="xs">
-              <Box bg="base-100" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
-              <Box bg="base-100" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
-              <Box bg="base-100" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
+              <Box bg="base-200" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
+              <Box bg="base-200" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
+              <Box bg="base-200" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
+              <Box bg="base-200" rounded="DEFAULT" className="h-14 border border-base-300 skeleton" />
             </Stack>
           ) : inventoryProducts.length === 0 ? (
-            <Box bg="base-100" rounded="DEFAULT" className="p-6 text-center border border-dashed border-base-300">
+            <Box bg="base-200" rounded="DEFAULT" className="p-8 text-center border border-dashed border-base-300">
               <Text size="xs" variant="muted">
                 {inventorySearch
                   ? `No se encontraron insumos en inventario para "${inventorySearch}".`
@@ -402,7 +535,7 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
               </Text>
             </Box>
           ) : (
-            <Stack spacing="xs" className="max-h-72 overflow-y-auto pr-1">
+            <Stack spacing="xs" className="max-h-80 overflow-y-auto pr-1">
               {inventoryProducts.map((product) => {
                 const prodId = product.id || product._id || '';
                 const existingEntry = itemsUsed.find((i) => i.productId === prodId);
@@ -420,7 +553,7 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
                 return (
                   <Box
                     key={prodId}
-                    bg="base-100"
+                    bg="base-200"
                     rounded="DEFAULT"
                     className="p-2.5 border border-base-300 hover:border-primary/40 transition-colors"
                   >
@@ -573,8 +706,71 @@ export const MaintenanceSuppliesSectionOrganism: React.FC<MaintenanceSuppliesSec
               </SecondaryButton>
             </Flex>
           </Flex>
-        </Box>
-      )}
+        </Stack>
+      </Modal>
+
+      {/* MODAL 2: Full Details & Management of All Registered Supplies */}
+      <Modal
+        isOpen={isDetailModalOpen}
+        onClose={() => setIsDetailModalOpen(false)}
+        title={`Detalle de Insumos Utilizados (${itemsUsed.length})`}
+        headerVariant="neutral"
+        maxWidth="720px"
+        footer={
+          <Flex justify="between" align="center" wrap gap="sm" className="w-full">
+            <Flex align="center" gap="xs">
+              <Text size="xs" weight="semibold" variant="muted">
+                Subtotal Estimado:
+              </Text>
+              <Text size="sm" weight="bold" variant="mono" className="text-primary">
+                {formatCurrency(itemsSubtotal)}
+              </Text>
+            </Flex>
+            <Flex align="center" gap="xs">
+              {!isLocked && (
+                <PrimaryButton
+                  size="sm"
+                  color="primary"
+                  onClick={handleOpenAddModal}
+                  iconStart={<Icon name="Plus" size="xs" />}
+                >
+                  Agregar Más Insumos
+                </PrimaryButton>
+              )}
+              <SecondaryButton size="sm" onClick={() => setIsDetailModalOpen(false)}>
+                Cerrar
+              </SecondaryButton>
+            </Flex>
+          </Flex>
+        }
+      >
+        <Stack spacing="sm">
+          <Box bg="base-200" rounded="DEFAULT" className="p-2.5 border border-base-300">
+            <Flex align="center" gap="xs">
+              <Icon name="Info" size="xs" className="text-info shrink-0" />
+              <Text size="xs" variant="muted">
+                {isDelivered
+                  ? 'Orden entregada. La lista de insumos registrados es de solo lectura.'
+                  : hasLinkedSale
+                    ? 'Esta orden ya tiene un ticket de venta vinculado. Desvincúlalo si necesitas modificar los insumos.'
+                    : 'Puedes ajustar las cantidades o quitar insumos aquí; el stock del inventario se descontará hasta cobrar el ticket en caja.'}
+              </Text>
+            </Flex>
+          </Box>
+
+          {itemsUsed.length === 0 ? (
+            <Box bg="base-200" rounded="DEFAULT" className="p-6 text-center border border-dashed border-base-300">
+              <Text size="xs" variant="muted">
+                No hay insumos registrados en esta orden.
+              </Text>
+            </Box>
+          ) : (
+            <Stack spacing="xs" className="max-h-96 overflow-y-auto pr-1">
+              {itemsUsed.map((item) => renderItemRow(item, true))}
+            </Stack>
+          )}
+        </Stack>
+      </Modal>
     </Box>
   );
 };
